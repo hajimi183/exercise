@@ -1,0 +1,21 @@
+{
+  "python_version": "3.13",
+  "source": {
+    "kind": "uv",
+    "root": "."
+  },
+  "graphs": {
+    "main_agent": "ecom_agent.agents.main:factory_with_trace",
+    "douyin_shop_agent": "ecom_agent.agents.douyin_shop_agent:factory_with_trace",
+    "video_agent": "ecom_agent.agents.video_agent:factory_with_trace",
+    "video_pipeline": "ecom_agent.graphs.video_pipeline.graph:graph"
+  },
+  "env": ".env",
+  "checkpointer": {
+    "ttl": {
+      "strategy": "keep_latest",
+      "default_ttl": 60,
+      "sweep_interval_minutes": 5
+    }
+  }
+}
