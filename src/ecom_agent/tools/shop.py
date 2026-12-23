@@ -45,11 +45,13 @@ class ListingUpdateInput(BaseModel):
 class ListingPublishInput(BaseModel):
     shop_id: str = Field(description="店铺 ID")
     platform_item_id: str = Field(description="平台商品 ID")
+    confirm: bool = Field(default=False, description="明确确认提交审核时必须为 true")
 
 
 class ListingBatchInput(BaseModel):
     shop_id: str = Field(description="店铺 ID")
     platform_item_ids: list[str] = Field(description="平台商品 ID 列表")
+    confirm: bool = Field(default=False, description="明确确认批量上下架时必须为 true")
 
 
 @tool("shop_snapshot", args_schema=ShopSnapshotInput)
@@ -91,34 +93,36 @@ async def listing_update(
 
 
 @tool("listing_publish", args_schema=ListingPublishInput)
-async def listing_publish(shop_id: str, platform_item_id: str) -> dict[str, Any]:
-    """把商品草稿提交平台审核，提交后商品可能对消费者可见。"""
+async def listing_publish(
+    shop_id: str, platform_item_id: str, confirm: bool = False
+) -> dict[str, Any]:
+    """把商品草稿提交平台审核；仅在 confirm=true 时执行。"""
     return await run_action(
         shop_id=shop_id,
         action="listing.publish",
-        payload={"platform_item_id": platform_item_id},
+        payload={"platform_item_id": platform_item_id, "confirm": confirm},
     )
 
 
 @tool("listing_off_shelf", args_schema=ListingBatchInput)
 async def listing_off_shelf(
-    shop_id: str, platform_item_ids: list[str]
+    shop_id: str, platform_item_ids: list[str], confirm: bool = False
 ) -> dict[str, Any]:
-    """批量下架商品，返回逐条结果与失败原因。"""
+    """批量下架商品，仅在 confirm=true 时执行，返回逐条结果与失败原因。"""
     return await run_action(
         shop_id=shop_id,
         action="listing.off_shelf",
-        payload={"platform_item_ids": platform_item_ids},
+        payload={"platform_item_ids": platform_item_ids, "confirm": confirm},
     )
 
 
 @tool("listing_on_shelf", args_schema=ListingBatchInput)
 async def listing_on_shelf(
-    shop_id: str, platform_item_ids: list[str]
+    shop_id: str, platform_item_ids: list[str], confirm: bool = False
 ) -> dict[str, Any]:
-    """批量重新上架商品，返回逐条结果与失败原因。"""
+    """批量重新上架商品，仅在 confirm=true 时执行，返回逐条结果与失败原因。"""
     return await run_action(
         shop_id=shop_id,
         action="listing.on_shelf",
-        payload={"platform_item_ids": platform_item_ids},
+        payload={"platform_item_ids": platform_item_ids, "confirm": confirm},
     )
