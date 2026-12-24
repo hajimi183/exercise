@@ -24,12 +24,13 @@ def trace_wrapper(agent_factory, *, enviroment: str | None = None):
         trace_handler = CallbackHandler(trace_context=trace_context)
         agent = await agent_factory()
         thread_id = get_thread_id()
-        assert runtime.user is not None
         agent = agent.with_config(
             callbacks=[trace_handler],
             metadata={
                 "langfuse_session_id": thread_id,
-                "langfuse_user_id": runtime.user.identity,
+                "langfuse_user_id": (
+                    runtime.user.identity if runtime.user is not None else ""
+                ),
             },
         )
 
