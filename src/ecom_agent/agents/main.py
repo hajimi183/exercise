@@ -1,3 +1,4 @@
+import os
 from collections.abc import Sequence
 from typing import Any
 
@@ -26,4 +27,7 @@ main_agent_factory = MainAgentFactory()
 
 factory = main_agent_factory.factory
 
-factory_with_trace = trace_wrapper(factory)
+factory_with_trace = trace_wrapper(
+    factory,
+    enviroment=os.getenv("TRACE_ENVIRONMENT"),
+)
