@@ -11,6 +11,7 @@ class WorkerSettings(BaseSettingsWithEnv):
     draft_url: str = "https://fxg.jinritemai.com/ffa/g/draft"
     product_list_url: str = "https://fxg.jinritemai.com/ffa/g/list"
     profile_dir: Path = Path.home() / ".ecom_agent" / "browser-profile"
+    qr_image_path: Path = Path("artifacts") / "login-qr.png"
     channel: str | None = "msedge"
     headless: bool = False
     timeout_ms: int = 30_000

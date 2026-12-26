@@ -5,7 +5,7 @@ from urllib.parse import urlparse
 from playwright.async_api import Locator, Page, TimeoutError as PlaywrightTimeoutError
 from pydantic import BaseModel, Field, ValidationError
 
-from ecom_agent.browser_worker.session import BrowserSession, HumanTakeoverRequired
+from ecom_agent.browser_worker.session import BrowserSession
 from ecom_agent.browser_worker.settings import WorkerSettings
 
 
@@ -37,6 +37,7 @@ class BrowserActions:
             "browser.click": self.browser_click,
             "browser.fill": self.browser_fill,
             "shop.snapshot": self.shop_snapshot,
+            "shop.login": self.shop_login,
             "listing.status": self.listing_status,
             "listing.create": self.listing_create,
             "listing.update": self.listing_update,
@@ -102,6 +103,16 @@ class BrowserActions:
             "text": snapshot["text"],
         }
 
+    async def shop_login(self, payload: dict[str, Any]) -> dict[str, Any]:
+        if await self.session.is_authenticated():
+            return {"authenticated": True, "message": "店铺当前已登录，无需扫码"}
+        qr_url = await self.session.capture_login_qr()
+        return {
+            "authenticated": False,
+            "qr_url": qr_url,
+            "message": "请打开二维码地址用手机扫码登录，登录成功后重试刚才的动作",
+        }
+
     async def listing_status(self, payload: dict[str, Any]) -> dict[str, Any]:
         external_sku = self._required_string(payload, "external_sku")
         rows = await self._open_and_search(external_sku)
@@ -115,26 +126,15 @@ class BrowserActions:
 
     async def listing_create(self, payload: dict[str, Any]) -> dict[str, Any]:
         self._validate_draft(payload)
-        await self.session.open(self.settings.create_url)
-        await self.session.ensure_authenticated()
-        raise HumanTakeoverRequired(
-            "已打开抖店商品创建页。当前店铺的动态类目、图片和 SKU 表单尚未完成页面校准，"
-            "请在此窗口人工创建草稿；Worker 未点击保存，也不会伪造创建结果"
+        raise ActionError(
+            "商品创建功能尚未完成自动化表单校准，暂不支持通过工具创建商品"
         )
 
     async def listing_update(self, payload: dict[str, Any]) -> dict[str, Any]:
-        platform_item_id = self._required_string(payload, "platform_item_id")
+        self._required_string(payload, "platform_item_id")
         self._validate_draft(payload)
-        rows = await self._open_and_search(platform_item_id)
-        if len(rows) != 1:
-            raise ActionError(
-                f"商品 {platform_item_id} 的搜索结果为 {len(rows)} 条，未进入编辑页"
-            )
-        edit = await self._row_action(rows[0], ("编辑",))
-        await edit.click()
-        raise HumanTakeoverRequired(
-            "已打开商品编辑页。动态表单尚未完成页面校准，请在窗口中核对并人工保存；"
-            "Worker 未提交任何字段修改"
+        raise ActionError(
+            "商品编辑功能尚未完成自动化表单校准，暂不支持通过工具修改商品"
         )
 
     async def listing_publish(self, payload: dict[str, Any]) -> dict[str, Any]:

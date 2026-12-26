@@ -26,6 +26,10 @@ class ShopSnapshotInput(BaseModel):
     shop_id: str = Field(description="店铺 ID")
 
 
+class ShopLoginInput(BaseModel):
+    shop_id: str = Field(description="店铺 ID")
+
+
 class ListingStatusInput(BaseModel):
     shop_id: str = Field(description="店铺 ID")
     external_sku: str = Field(description="本地商品编号")
@@ -58,6 +62,12 @@ class ListingBatchInput(BaseModel):
 async def shop_snapshot(shop_id: str) -> dict[str, Any]:
     """读取店铺在售、待审、驳回数量，以及登录态是否有效。"""
     return await run_action(shop_id=shop_id, action="shop.snapshot", payload={})
+
+
+@tool("shop_login", args_schema=ShopLoginInput)
+async def shop_login(shop_id: str) -> dict[str, Any]:
+    """获取抖店登录二维码地址；未登录或登录过期时用它扫码登录。"""
+    return await run_action(shop_id=shop_id, action="shop.login", payload={})
 
 
 @tool("listing_status", args_schema=ListingStatusInput)

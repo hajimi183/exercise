@@ -8,11 +8,13 @@ from ecom_agent.tools.shop import (
     listing_publish,
     listing_status,
     listing_update,
+    shop_login,
     shop_snapshot,
 )
 
 _AVAILABLE_TOOLS: dict[str, BaseTool] = {
     "shop_snapshot": shop_snapshot,
+    "shop_login": shop_login,
     "listing_status": listing_status,
     "listing_create": listing_create,
     "listing_update": listing_update,

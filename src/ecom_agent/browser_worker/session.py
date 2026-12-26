@@ -89,6 +89,10 @@ class BrowserSession:
     async def open(self, url: str | None = None) -> Page:
         page = await self.get_page()
         await page.goto(url or self.settings.home_url, wait_until="domcontentloaded")
+        try:
+            await page.wait_for_load_state("networkidle", timeout=5_000)
+        except PlaywrightTimeoutError:
+            pass
         return page
 
     async def snapshot(self) -> dict:
@@ -105,18 +109,29 @@ class BrowserSession:
         page = await self.get_page()
         parsed = urlparse(page.url)
         hostname = parsed.hostname or ""
-        if "passport" in hostname or "login" in parsed.path.lower():
+        if hostname != "fxg.jinritemai.com" or "login" in parsed.path.lower():
             raise LoginRequired("请在 Worker 浏览器中完成抖店登录，然后重试")
         password = page.locator('input[type="password"]:visible')
         if await password.count():
             raise LoginRequired("请在 Worker 浏览器中完成抖店登录，然后重试")
         body = page.locator("body")
         text = await body.inner_text() if await body.count() else ""
-        if any(marker in text for marker in ("扫码登录", "验证码登录", "账号密码登录")):
+        if any(
+            marker in text
+            for marker in (
+                "扫码登录",
+                "验证码登录",
+                "账号密码登录",
+                "登录状态过期",
+                "请重新登录",
+                "登录已失效",
+                "登录失效",
+            )
+        ):
             raise LoginRequired("请在 Worker 浏览器中完成登录或验证码，然后重试")
 
-    async def capture_login_qr(self) -> bytes:
-        """打开抖音扫码授权页，返回当前视图 PNG。"""
+    async def capture_login_qr(self) -> str:
+        """打开抖音扫码授权页，保存截图并返回可访问地址。"""
         redirect_uri = (
             "https://fxg.jinritemai.com/login/common"
             f"?channel=zhaoshang&fxg_login_time_start={int(time.time() * 1000)}"
@@ -135,7 +150,12 @@ class BrowserSession:
             await page.wait_for_load_state("networkidle", timeout=5_000)
         except PlaywrightTimeoutError:
             pass
-        return await page.screenshot(type="png")
+        image = await page.screenshot(type="png")
+        path = self.settings.qr_image_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(image)
+        # 本机阶段返回本地文件地址；后续改成上传阿里云 OSS 并返回 OSS URL
+        return path.resolve().as_uri()
 
     async def is_authenticated(self) -> bool:
         """不抛异常地判断当前页是否已登录；未启动或空白页返回 False。"""

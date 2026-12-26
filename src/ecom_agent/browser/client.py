@@ -15,10 +15,6 @@ class BrowserActionError(RuntimeError):
     """Worker 不可用或动作执行失败。"""
 
 
-class HumanTakeoverRequired(RuntimeError):
-    """登录态失效或触发人工验证，需要人工接管后重试。"""
-
-
 async def run_action(*, shop_id: str, action: str, payload: dict[str, Any]) -> dict[str, Any]:
     async with httpx.AsyncClient(
         base_url=browser_settings.worker_url,
@@ -30,8 +26,21 @@ async def run_action(*, shop_id: str, action: str, payload: dict[str, Any]) -> d
         )
 
     if response.status_code == 409:
-        detail = response.json().get("detail", "需要人工接管浏览器")
-        raise HumanTakeoverRequired(detail)
+        detail = response.json().get("detail", "浏览器动作未完成，请稍后重试")
+        if isinstance(detail, dict) and detail.get("login_required"):
+            message = str(detail.get("message", "抖店未登录或登录已过期"))
+            return {
+                "ok": False,
+                "action": action,
+                "login_required": True,
+                "message": (
+                    f"{message}；请调用 shop_login 工具获取登录二维码，"
+                    "扫码登录后再重试刚才的动作"
+                ),
+            }
+        raise BrowserActionError(
+            f"浏览器动作 {action} 失败：HTTP 409 {response.text}"
+        )
     if response.status_code >= 400:
         raise BrowserActionError(
             f"浏览器动作 {action} 失败：HTTP {response.status_code} {response.text}"
