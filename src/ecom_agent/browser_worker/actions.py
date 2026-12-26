@@ -175,6 +175,27 @@ class BrowserActions:
         item_ids = [item_id.strip() for item_id in raw_ids]
         if len(item_ids) != len(set(item_ids)):
             raise ActionError("platform_item_ids 不能包含重复商品，已停止批量操作")
+        action_label = "/".join(action_names)
+
+        # 阶段 1：全量只读预检，任一商品不通过则整批不执行
+        precheck_failures = []
+        for item_id in item_ids:
+            reason = await self._precheck_listing_action(item_id, action_names)
+            if reason is not None:
+                precheck_failures.append(
+                    {"platform_item_id": item_id, "status": "failed", "error": reason}
+                )
+        if precheck_failures:
+            failed_ids = "、".join(item["platform_item_id"] for item in precheck_failures)
+            return {
+                "status": "precheck_failed",
+                "executed": False,
+                "retry_safe": True,
+                "results": precheck_failures,
+                "message": f"预检未通过，整批未执行：{failed_ids} 存在问题",
+            }
+
+        # 阶段 2：逐个执行，单条失败不中断，全部跑完再汇总
         results = []
         for item_id in item_ids:
             try:
@@ -187,11 +208,44 @@ class BrowserActions:
                 results.append(
                     {"platform_item_id": item_id, "status": "failed", "error": str(exc)}
                 )
-                return {"status": "aborted", "retry_safe": False, "results": results}
+                continue
             results.append(result)
-            if result["status"] != "completed":
-                return {"status": "aborted", "retry_safe": False, "results": results}
-        return {"status": "completed", "results": results}
+
+        success_ids = [
+            item["platform_item_id"] for item in results if item["status"] == "completed"
+        ]
+        failed_items = [item for item in results if item["status"] != "completed"]
+        if not failed_items:
+            return {
+                "status": "completed",
+                "results": results,
+                "message": f"{'、'.join(success_ids)} {action_label}成功",
+            }
+
+        failed_ids = "、".join(item["platform_item_id"] for item in failed_items)
+        parts = []
+        if success_ids:
+            parts.append(f"{'、'.join(success_ids)} {action_label}成功")
+        parts.append(f"{failed_ids} {action_label}失败")
+        return {
+            "status": "partial_failed",
+            "retry_safe": False,
+            "results": results,
+            "message": "；".join(parts),
+        }
+
+    async def _precheck_listing_action(
+        self, item_id: str, action_names: tuple[str, ...]
+    ) -> str | None:
+        """只读预检：能唯一定位商品且操作按钮唯一可见时返回 None，否则返回原因。"""
+        try:
+            rows = await self._open_and_search(item_id)
+            if len(rows) != 1:
+                return f"搜索结果为 {len(rows)} 条"
+            await self._row_action(rows[0], action_names)
+        except ActionError as exc:
+            return str(exc)
+        return None
 
     async def _change_listing_state(
         self,

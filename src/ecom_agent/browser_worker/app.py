@@ -2,12 +2,16 @@ import asyncio
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from playwright.async_api import Error as PlaywrightError
 from pydantic import BaseModel, Field
 
 from ecom_agent.browser_worker.actions import ActionError, BrowserActions
-from ecom_agent.browser_worker.session import BrowserSession, HumanTakeoverRequired
+from ecom_agent.browser_worker.session import (
+    BrowserSession,
+    HumanTakeoverRequired,
+    LoginRequired,
+)
 from ecom_agent.browser_worker.settings import worker_settings
 
 
@@ -48,6 +52,24 @@ async def open_session(request: Request) -> dict[str, Any]:
     }
 
 
+@app.get("/v1/session/qr.png")
+async def login_qr(request: Request) -> Response:
+    async with request.app.state.action_lock:
+        image = await request.app.state.session.capture_login_qr()
+    return Response(
+        content=image,
+        media_type="image/png",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.get("/v1/session/login-status")
+async def login_status(request: Request) -> dict[str, Any]:
+    async with request.app.state.action_lock:
+        authenticated = await request.app.state.session.is_authenticated()
+    return {"ok": True, "authenticated": authenticated}
+
+
 @app.post("/v1/actions")
 async def run_action(action_request: ActionRequest, request: Request) -> dict[str, Any]:
     async with request.app.state.action_lock:
@@ -57,6 +79,11 @@ async def run_action(action_request: ActionRequest, request: Request) -> dict[st
                 action=action_request.action,
                 payload=action_request.payload,
             )
+        except LoginRequired as exc:
+            raise HTTPException(
+                status_code=409,
+                detail={"message": str(exc), "qr_url": "/v1/session/qr.png"},
+            ) from exc
         except HumanTakeoverRequired as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except ActionError as exc:
